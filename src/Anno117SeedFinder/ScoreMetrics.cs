@@ -83,7 +83,11 @@ internal static class ScoreMetrics
    ScoreMetric.TinMines=>row.TinMines,
    ScoreMetric.CopperMines=>row.CopperMines,
    ScoreMetric.CinisSlot1=>slot1Choice!=0&&row.CinisFertilityIds.Length>0&&row.CinisFertilityIds[0]==slot1Choice?1:0,
+#if GAME21
    ScoreMetric.CinisMaxSites=>row.CinisSiteCounts is{Mountain:19,River:23}?1:0,
+#else
+   ScoreMetric.CinisMaxSites=>row.CinisSiteCounts is{} cinis&&cinis==SiteActivation.Maximum(Generator.CinisName,false,row.Slots) with{Marsh=cinis.Marsh}?1:0,
+#endif
    _=>throw new ArgumentOutOfRangeException(nameof(metric))
   };
  }

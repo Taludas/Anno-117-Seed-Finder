@@ -68,6 +68,8 @@ internal sealed class FinderSettingsPreset
  public uint CinisSlot1 { get; set; }
  public uint[] CinisFertilities { get; set; }=[];
  public bool CinisMaximumSites { get; set; }
+ public int CinisMountain { get; set; }
+ public int CinisRiver { get; set; }
  public List<ConditionPreset> Conditions { get; set; }=[];
  // Island filter rules (IslandRules.cs).
  public List<IslandRulePreset> IslandRules { get; set; }=[];
@@ -80,6 +82,9 @@ internal sealed class ConditionPreset
  public int Minimum { get; set; }=1;
  public uint[][] RequiredByGroup { get; set; }=[];
  public int[] Positions { get; set; }=[];
+ // Minimum slots (SlotDemand: 0 any, -1 max, N at least N).
+ public int Mountain { get; set; }
+ public int River { get; set; }
 }
 
 internal static class FinderSettingsStorage

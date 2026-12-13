@@ -6,10 +6,10 @@ internal static class AppVersion
 {
 #if GAME21
  public const string GameVersion="2.1.0";
- public const int Patch=4;
+ public const int Patch=5;
 #else
- public const string GameVersion="3.0.1";
- public const int Patch=0;
+ public const string GameVersion="3.0.2";
+ public const int Patch=1;
 #endif
  public static string WindowTitle=>$"Anno 117 Seed Finder v{GameVersion}.{Patch}";
 }

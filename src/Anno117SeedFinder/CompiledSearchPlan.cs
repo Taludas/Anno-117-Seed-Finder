@@ -28,6 +28,8 @@ internal sealed class CompiledSearchPlan
  readonly int[] egyptMinimums;
  readonly EgyptIslandRule[] egyptRules;
 #endif
+ readonly int cinisMountain,cinisRiver;
+ readonly SlotSetting deposits;
  readonly CompiledIslandCondition[] latium;
  readonly CompiledIslandCondition[] albion;
  readonly IslandRule[] latiumRules,albionRules;
@@ -35,6 +37,7 @@ internal sealed class CompiledSearchPlan
  CompiledSearchPlan(SearchRequest request)
  {
   hasCinis=request.Profile?.Dlc01??true;cinisSlot1=request.CinisSlot1;cinisPool=request.CinisPool;requireMaxSites=request.CinisMaxSites;
+  cinisMountain=request.CinisMountain;cinisRiver=request.CinisRiver;deposits=request.SlotSetting;
   minGoldSites=request.MinLatiumGoldSites;minSturgeonSites=request.MinLatiumSturgeonSites;
   minLatiumMountainSites=request.MinLatiumMountainSites;minLatiumRiverSites=request.MinLatiumRiverSites;minAlbionMountainSites=request.MinAlbionMountainSites;
   minLatiumBuildableTiles=request.MinLatiumBuildableTiles;minAlbionBuildableTiles=request.MinAlbionBuildableTiles;minAlbionSwampTiles=request.MinAlbionSwampTiles;
@@ -42,11 +45,11 @@ internal sealed class CompiledSearchPlan
   advancedLatiumFilters=[..AdvancedFilters.All.Where(x=>x.Region==RegionKind.Latium&&request.AdvancedMinimum(x.Filter)>0).Select(x=>x.Filter)];advancedAlbionFilters=[..AdvancedFilters.All.Where(x=>x.Region==RegionKind.Albion&&request.AdvancedMinimum(x.Filter)>0).Select(x=>x.Filter)];
   advancedLatium=[..advancedLatiumFilters.Select(request.AdvancedMinimum)];advancedAlbion=[..advancedAlbionFilters.Select(request.AdvancedMinimum)];
 #if !GAME21
-  egyptMinimums=[..EgyptFilters.All.Select(definition=>request.EgyptMinimum(definition.Filter))];egyptRules=[..request.EgyptIslandRules??[]];
+  egyptMinimums=[..EgyptFilters.All.Select(definition=>request.EgyptMinimum(definition.Filter))];egyptRules=[..(request.EgyptIslandRules??[]).Select(rule=>rule with{Deposits=request.SlotSetting})];
 #endif
-  latium=(request.Conditions??[]).Where(x=>x.Region==RegionKind.Latium).Select(x=>new CompiledIslandCondition(x)).ToArray();
-  albion=(request.Conditions??[]).Where(x=>x.Region==RegionKind.Albion).Select(x=>new CompiledIslandCondition(x)).ToArray();
-  latiumRules=[..(request.IslandRules??[]).Where(x=>x.Region==RegionKind.Latium)];albionRules=[..(request.IslandRules??[]).Where(x=>x.Region==RegionKind.Albion)];
+  latium=(request.Conditions??[]).Where(x=>x.Region==RegionKind.Latium).Select(x=>new CompiledIslandCondition(x,request.SlotSetting)).ToArray();
+  albion=(request.Conditions??[]).Where(x=>x.Region==RegionKind.Albion).Select(x=>new CompiledIslandCondition(x,request.SlotSetting)).ToArray();
+  latiumRules=[..(request.IslandRules??[]).Where(x=>x.Region==RegionKind.Latium).Select(x=>x with{Deposits=request.SlotSetting})];albionRules=[..(request.IslandRules??[]).Where(x=>x.Region==RegionKind.Albion).Select(x=>x with{Deposits=request.SlotSetting})];
  }
 
  public bool NeedsAlbion=>albion.Length!=0||albionRules.Length!=0||minAlbionMountainSites>0||minAlbionBuildableTiles>0||minAlbionSwampTiles>0||minAlbionCopperMines>0||minAlbionSilverMines>0||minAlbionTinMines>0||advancedAlbionFilters.Length!=0;
@@ -72,7 +75,8 @@ internal sealed class CompiledSearchPlan
    // Pool fertilities only ever fill Cinis's pool slots, whose positions depend on the fertility setting.
    if(cinisSlot1!=0&&(cinis.Length==0||cinis[0]!=cinisSlot1))return false;
    foreach(var required in cinisPool)if(Array.IndexOf(cinis,required)<0)return false;
-   if(requireMaxSites&&region.CinisSites is not {Mountain:19,River:23})return false;
+   if(requireMaxSites&&!SlotDemand.Meets(Generator.CinisName,RegionKind.Latium,region.CinisSites,SlotDemand.Max,SlotDemand.Max,deposits))return false;
+   if(!SlotDemand.Meets(Generator.CinisName,RegionKind.Latium,region.CinisSites,cinisMountain,cinisRiver,deposits))return false;
   }
   if(region.Metrics.GoldSites<minGoldSites||region.Metrics.SturgeonSites<minSturgeonSites||region.Metrics.Sites.Mountain<minLatiumMountainSites||region.Metrics.Sites.River<minLatiumRiverSites||region.Metrics.BuildableTiles<minLatiumBuildableTiles||region.Metrics.MineralMineSites<minLatiumMineralMines||region.Metrics.MarbleSites<minLatiumMarbleSites||region.Metrics.GoldMineSites<minLatiumGoldMines)return false;
   for(var index=0;index<advancedLatiumFilters.Length;index++)if(region.Metrics.Tiles(advancedLatiumFilters[index])<advancedLatium[index])return false;
@@ -103,8 +107,12 @@ internal sealed class CompiledIslandCondition
  readonly ulong positionMask;
  readonly CompiledSlotGroup[] groups;
 
- public CompiledIslandCondition(IslandCondition source)
+ readonly int mountain,river;
+ readonly SlotSetting deposits;
+
+ public CompiledIslandCondition(IslandCondition source,SlotSetting deposits=SlotSetting.Abundant)
  {
+  mountain=source.MinimumMountain;river=source.MinimumRiver;this.deposits=deposits;
   region=source.Region;anyCombination=source.Set==FertilitySetKind.AnyCombination;
   fertilitySet=anyCombination?0:FertilityDefinitions.SetGuid(source.Region,source.Set);
   minimum=source.MinimumCount;
@@ -136,7 +144,7 @@ internal sealed class CompiledIslandCondition
   }
   else if(island.FertilitySet!=fertilitySet)return false;
   foreach(var group in groups)if(!group.Matches(island.Fertilities))return false;
-  return true;
+  return SlotDemand.Meets(island.Name,region,island.Sites,mountain,river,deposits);
  }
 }
 

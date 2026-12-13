@@ -83,6 +83,13 @@ internal static class EgyptGenerator
   var(low,medium,high)=name.StartsWith("large")?(5,6,7):name.StartsWith("medium")?(4,5,6):(3,4,5);
   return slots switch{SlotSetting.Sparse=>low,SlotSetting.Regular=>medium,_=>high};
  }
+ // The most mine slots an island (or its "_layer01" variant) can have with a resource deposit setting.
+ public static int MaximumMineSlots(string name,bool layered,SlotSetting slots)
+ {
+  if(layered)return LayerSlots[name];
+  var(random,fixedSlots)=Slots[name];
+  return random==0?fixedSlots:Math.Min(Math.Max(fixedSlots,SlotMinimum(name,slots)+2),fixedSlots+random);
+ }
  const string Prefix="egypt_dlc_03_valley_";
 
  // The 18 fertile islands in template order: starter (RandomIslandConfig/Type 0100) and difficulty (Hard 0100 -> the "no gold"
@@ -274,14 +281,14 @@ internal static class EgyptGenerator
 
  static readonly Dictionary<string,EgyptTiles> TileTable=new(StringComparer.OrdinalIgnoreCase)
  {
-  ["large_01"]=new(24807,7089,6948,987),["large_01_layer01"]=new(14932,4783,3542,991),["large_02"]=new(25120,7802,5131,1437),["large_02_layer01"]=new(14258,6855,2762,1437),
-  ["large_03"]=new(27559,10368,9206,1029),["large_03_layer01"]=new(15453,4977,3373,1029),["large_04"]=new(26395,8832,7396,1053),["large_05"]=new(27236,8097,5816,579),
+  ["large_01"]=new(24806,7089,6948,987),["large_01_layer01"]=new(14931,4783,3542,991),["large_02"]=new(25120,7802,5132,1437),["large_02_layer01"]=new(14258,6855,2763,1437),
+  ["large_03"]=new(27558,10368,9206,1029),["large_03_layer01"]=new(15452,4977,3373,1029),["large_04"]=new(26395,8832,7396,1053),["large_05"]=new(27236,8097,5816,579),
   ["large_05_layer01"]=new(14174,6005,3278,579),["large_06"]=new(30252,6541,7298,631),["large_06_layer01"]=new(14291,5185,2988,631),["large_07"]=new(29285,8457,6900,1049),
   ["large_07_layer01"]=new(14955,4375,3207,1049),["large_08"]=new(25927,8852,8665,896),["large_08_layer01"]=new(15424,5420,5167,896),["large_09"]=new(27825,7567,10519,638),
   ["large_10"]=new(22408,6333,5133,651),["large_10_layer01"]=new(13643,5025,3072,651),["medium_01"]=new(10220,3429,1853,501),["medium_01_layer01"]=new(4374,1392,1216,501),
-  ["medium_02"]=new(14923,5058,2736,1314),["medium_02_layer01"]=new(5932,2480,1780,1157),["medium_03"]=new(14115,4957,2611,1065),["medium_03_layer01"]=new(7509,2978,989,1065),
+  ["medium_02"]=new(14923,5058,2736,1314),["medium_02_layer01"]=new(5932,2480,1780,1157),["medium_03"]=new(14115,4956,2612,1065),["medium_03_layer01"]=new(7509,2978,989,1065),
   ["medium_04"]=new(14490,4392,4671,460),["medium_04_layer01"]=new(6984,2455,2366,460),["small_01"]=new(4657,1324,1604,495),["small_02"]=new(4665,1920,654,890),
-  ["small_03"]=new(6265,2070,1371,672),["small_04"]=new(7253,2504,1616,1509),
+  ["small_03"]=new(6265,2070,1371,672),["small_04"]=new(7252,2503,1616,1509),
  };
 }
 

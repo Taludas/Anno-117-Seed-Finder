@@ -119,6 +119,14 @@ internal sealed class Localization:INotifyPropertyChanged
   ["IslandRuleMustAppear"]=("muss vorkommen","must appear"),
   ["IslandRuleMustNotAppear"]=("darf nicht vorkommen","must not appear"),
   ["IslandRuleAnywhere"]=("Überall","Anywhere"),
+  ["SlotsMountain"]=("Bergplätze","Mountain slots"),
+  ["SlotsMine"]=("Minenplätze","Mine slots"),
+  ["SlotsRiver"]=("Flussplätze","River slots"),
+  ["SlotsAny"]=("beliebig","any"),
+  ["SlotsMax"]=("maximal","max"),
+  ["SlotsMaxFormat"]=("maximal ({0})","max ({0})"),
+  ["SlotsTooltip"]=("Mindestzahl an Bauplätzen auf dieser Insel. „maximal“ heißt: so viele, wie genau diese Insel mit der gewählten Ressourcen-Einstellung haben kann.","Minimum building slots on this island. \"max\" means as many as this particular island can have with the chosen resource deposit setting."),
+  ["SlotsUnavailable"]=("Die geforderte Zahl an Bauplätzen gibt es für diese Insel nicht.","The requested number of slots is not possible for this island."),
   ["IslandRuleNoFertilities"]=("Beliebige Fertilitäten","Any fertilities"),
   ["IslandRuleFertilitiesTooltip"]=("Optional: Fertilitätsset, das die Insel zusätzlich tragen muss. Danach lässt sich pro Slot festlegen, welche Fertilitäten sie haben soll.","Optional: the fertility set the island must carry as well. Then choose per slot which fertilities it should have."),
   ["IslandRuleAnywhereTooltip"]=("Gilt für jede Position, an der die Insel liegen kann. Klicken, um Positionen zu wählen.","Applies to every position the island can take. Click to choose positions."),
@@ -227,7 +235,7 @@ internal sealed class Localization:INotifyPropertyChanged
   ["Slot1"]=("Slot 1","Slot 1"),
   ["CinisSlotsHeader"]=("Slots {0}–{1} (bis {2})","Slots {0}–{1} (up to {2})"),
   ["CinisSlotsTooltip"]=("Nur ausgewählte Fertilities werden verlangt; nicht ausgewählte sind egal.","Only the checked fertilities are required; unchecked ones don't matter."),
-  ["MaxSites"]=("Nur maximale Bauplätze (19 Berg / 23 Fluss)","Only maximum building sites (19 mountain / 23 river)"),
+  ["MaxSites"]=("Nur maximale Bauplätze (Berg und Fluss)","Only maximum building sites (mountain and river)"),
   ["CinisWarning"]=("Für Slots {0}–{1} können höchstens {2} Fertilities gewählt werden.","At most {2} fertilities can be selected for slots {0}–{1}."),
 
   // Additional island conditions card

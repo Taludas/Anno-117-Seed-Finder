@@ -14,6 +14,8 @@ internal sealed class ConditionRowControl:Border
  readonly DispatcherTimer warningTimer=new(){Interval=TimeSpan.FromSeconds(3)};
  readonly Button? positionsButton;
  readonly Button removeButton;
+ readonly ComboBox mountain,river;
+ readonly TextBlock mountainLabel=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,5,0)},riverLabel=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,5,0)};
  readonly TextBlock atLeastLabel;
  readonly TextBlock islandsLabel;
  int[] selectedPositions=[];
@@ -35,10 +37,15 @@ internal sealed class ConditionRowControl:Border
   var root=new DockPanel();
   var remove=new Button{Content=Localization.Instance["Remove"],Padding=new Thickness(9,4,9,4),Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Top};remove.Click+=(_,_)=>RemoveRequested?.Invoke(this,EventArgs.Empty);DockPanel.SetDock(remove,Dock.Right);root.Children.Add(remove);removeButton=remove;
   var body=new StackPanel();root.Children.Add(body);
-  var top=new StackPanel{Orientation=Orientation.Horizontal};top.Children.Add(new TextBlock{Text=definition.Set==FertilitySetKind.AnyCombination?"Any Combination":definition.Set.ToString(),FontWeight=FontWeights.SemiBold,Width=112,VerticalAlignment=VerticalAlignment.Center});
+  var top=new WrapPanel();top.Children.Add(new TextBlock{Text=definition.Set==FertilitySetKind.AnyCombination?"Any Combination":definition.Set.ToString(),FontWeight=FontWeights.SemiBold,Width=112,VerticalAlignment=VerticalAlignment.Center});
   atLeastLabel=new TextBlock{Text=Localization.Instance["AtLeast"],VerticalAlignment=VerticalAlignment.Center};top.Children.Add(atLeastLabel);top.Children.Add(minimum);
   islandsLabel=new TextBlock{Text=Localization.Instance["IslandsWord"],VerticalAlignment=VerticalAlignment.Center};top.Children.Add(islandsLabel);
   positionsButton=new Button{Padding=new Thickness(8,3,8,3),Margin=new Thickness(12,0,0,0)};positionsButton.Click+=PickPositions;top.Children.Add(positionsButton);RefreshPositionsButton();
+  // Slot minimums up to the most any island of the region can have; Albion has no river slots.
+  var best=IslandCatalog.For(profile,definition.Region).Select(entry=>SiteActivation.Maximum(entry.Asset,definition.Region==RegionKind.Albion,SlotSetting.Abundant)).ToArray();
+  mountain=SlotDemand.Box(1,best.Max(x=>x.Mountain));river=SlotDemand.Box(1,Math.Max(1,best.Max(x=>x.River)));
+  mountainLabel.Text=Localization.Instance["SlotsMountain"];riverLabel.Text=Localization.Instance["SlotsRiver"];
+  top.Children.Add(mountainLabel);top.Children.Add(mountain);if(definition.Region==RegionKind.Latium){top.Children.Add(riverLabel);top.Children.Add(river);}
   top.Children.Add(warning);body.Children.Add(top);
   var fields=new WrapPanel{Margin=new Thickness(0,5,0,0)};body.Children.Add(fields);
   foreach(var group in definition.Groups)
@@ -68,6 +75,7 @@ internal sealed class ConditionRowControl:Border
   removeButton.Content=Localization.Instance["Remove"];atLeastLabel.Text=Localization.Instance["AtLeast"];islandsLabel.Text=Localization.Instance["IslandsWord"];
   minimum.ToolTip=Localization.Instance.Format("MinimumTooltipFormat",definition.Set,minimum.Items.Count);
   RefreshPositionsButton();
+  mountainLabel.Text=Localization.Instance["SlotsMountain"];riverLabel.Text=Localization.Instance["SlotsRiver"];SlotDemand.Relabel(mountain);SlotDemand.Relabel(river);
   // Group headers ("Slots 3–6 · ...") were captured once from FertilityDefinitions.Get
   // at construction time; re-fetch it fresh (same Groups order, now in the new language)
   // and copy each label across.
@@ -116,14 +124,15 @@ internal sealed class ConditionRowControl:Border
  public IslandCondition BuildCondition()
  {
   var configured=groups.Select(x=>new SlotGroupCondition(x.Definition.SlotIndices,x.Boxes.Select(b=>b.SelectedItem).OfType<FertilityChoice>().Where(choice=>!choice.IsWildcard).Select(c=>c.Guid).ToArray())).ToArray();
-  return new(definition.Region,definition.Set,(int)minimum.SelectedItem,configured,selectedPositions);
+  return new(definition.Region,definition.Set,(int)minimum.SelectedItem,configured,selectedPositions,SlotDemand.Value(mountain),SlotDemand.Value(river));
  }
 
  public ConditionPreset ExportPreset()=>new()
  {
   Region=definition.Region,Set=definition.Set,Minimum=Minimum,
   RequiredByGroup=[..groups.Select(group=>group.Boxes.Select(box=>(box.SelectedItem as FertilityChoice)?.Guid??0u).ToArray())],
-  Positions=[..selectedPositions]
+  Positions=[..selectedPositions],
+  Mountain=SlotDemand.Value(mountain),River=SlotDemand.Value(river)
  };
 
  public void ApplyPreset(ConditionPreset preset)
@@ -138,5 +147,6 @@ internal sealed class ConditionRowControl:Border
   SetMaximumMinimum(Math.Max(Minimum,preset.Minimum));
   minimum.SelectedItem=Math.Min(preset.Minimum,minimum.Items.Count);
   selectedPositions=[..preset.Positions];RefreshPositionsButton();
+  if(!SlotDemand.Select(mountain,preset.Mountain)||!SlotDemand.Select(river,preset.River))throw new InvalidDataException(Localization.Instance["SlotsUnavailable"]);
  }
 }

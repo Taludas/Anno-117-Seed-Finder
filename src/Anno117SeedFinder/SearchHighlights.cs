@@ -12,11 +12,11 @@ internal sealed class SearchHighlights
 
  SearchHighlights(SearchRequest request)
  {
-  conditions=[..(request.Conditions??[]).Select(condition=>new CompiledIslandCondition(condition))];
-  rules=[..(request.IslandRules??[]).Where(rule=>!rule.Exclude)];
-  cinis=(request.Profile??MapProfiles.Default).Dlc01&&(request.CinisSlot1!=0||request.CinisPool.Length>0||request.CinisMaxSites);
+  conditions=[..(request.Conditions??[]).Select(condition=>new CompiledIslandCondition(condition,request.SlotSetting))];
+  rules=[..(request.IslandRules??[]).Where(rule=>!rule.Exclude).Select(rule=>rule with{Deposits=request.SlotSetting})];
+  cinis=(request.Profile??MapProfiles.Default).Dlc01&&(request.CinisSlot1!=0||request.CinisPool.Length>0||request.CinisMaxSites||request.CinisMountain!=0||request.CinisRiver!=0);
 #if !GAME21
-  egyptRules=[..request.EgyptIslandRules??[]];
+  egyptRules=[..(request.EgyptIslandRules??[]).Select(rule=>rule with{Deposits=request.SlotSetting})];
 #endif
  }
 

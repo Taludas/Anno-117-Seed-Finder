@@ -96,7 +96,7 @@ public partial class MainWindow:Window
     Dlc03=ChkDlc03.IsChecked==true,EgyptIslandRules=[..EgyptConditions.Children.OfType<EgyptIslandRuleRowControl>().Select(row=>row.ExportPreset())],EgyptMinimums=egyptRows.ToDictionary(row=>row.Definition.Filter.ToString(),row=>(int)row.Slider.Value*row.Definition.Step),EgyptEnabled=egyptRows.ToDictionary(row=>row.Definition.Filter.ToString(),row=>row.Enabled.IsChecked==true),
 #endif
     EnableScoring=ChkScoring.IsChecked==true,ExtendScoringOutliers=ChkScoreOutliers.IsChecked==true,ScoreWeights=scoreRows.ToDictionary(row=>row.Metric.ToString(),row=>(int)row.Slider.Value),
-    CinisSlot1=(CmbSlot1.SelectedItem as FertilityChoice)?.Guid??0u,CinisFertilities=[..cinisChecks.Where(box=>box.IsChecked==true).Select(box=>uint.Parse(box.Tag.ToString()!))],CinisMaximumSites=ChkMaxSites.IsChecked==true,
+    CinisSlot1=(CmbSlot1.SelectedItem as FertilityChoice)?.Guid??0u,CinisFertilities=[..cinisChecks.Where(box=>box.IsChecked==true).Select(box=>uint.Parse(box.Tag.ToString()!))],CinisMaximumSites=ChkMaxSites.IsChecked==true,CinisMountain=SlotDemand.Value(CmbCinisMountain),CinisRiver=SlotDemand.Value(CmbCinisRiver),
     Conditions=[..LatiumConditions.Children.OfType<ConditionRowControl>().Concat(AlbionConditions.Children.OfType<ConditionRowControl>()).Select(row=>row.ExportPreset())],
     IslandRules=[..LatiumConditions.Children.OfType<IslandRuleRowControl>().Concat(AlbionConditions.Children.OfType<IslandRuleRowControl>()).Select(row=>row.ExportPreset())]
    };
@@ -152,6 +152,7 @@ public partial class MainWindow:Window
 #endif
   CmbSlot1.SelectedItem=(CmbSlot1.Items.OfType<FertilityChoice>().First(choice=>choice.Guid==preset.CinisSlot1));
   foreach(var box in cinisChecks)box.IsChecked=preset.CinisFertilities.Contains(uint.Parse(box.Tag.ToString()!));ChkMaxSites.IsChecked=preset.CinisMaximumSites;
+  RefreshCinisSlotChoices();SlotDemand.Select(CmbCinisMountain,preset.CinisMountain);SlotDemand.Select(CmbCinisRiver,preset.CinisRiver);
   ChkScoring.IsChecked=preset.EnableScoring;ChkScoreOutliers.IsChecked=preset.ExtendScoringOutliers;
   foreach(var row in scoreRows)row.Slider.Value=preset.ScoreWeights.TryGetValue(row.Metric.ToString(),out var weight)?Math.Clamp(weight,0,10):0;
   LatiumConditions.Children.Clear();AlbionConditions.Children.Clear();GridResults.ItemsSource=null;
@@ -193,6 +194,8 @@ public partial class MainWindow:Window
    SetRunning(true);GridResults.ItemsSource=null;SearchProgress.Value=0;LblProgress.Text=Localization.Instance["SearchStarting"];
    cancellation=new CancellationTokenSource();
    var reporter=new Progress<SearchProgress>(x=>{SearchProgress.Value=Math.Min(100,(long)x.Processed*100/x.Total);LblProgress.Text=Localization.Instance.Format("ProgressFormat",x.Processed.ToString("N0"),x.Total.ToString("N0"),x.Hits.ToString("N0"));});
+   // Minimum mountain and river slots on Cinis (SlotDemand).
+   if(activeProfile.Dlc01)request=request with{CinisMountain=SlotDemand.Value(CmbCinisMountain),CinisRiver=SlotDemand.Value(CmbCinisRiver)};
    // Island filter rules (IslandRules.cs) of both regions.
    request=request with{IslandRules=[..LatiumConditions.Children.OfType<IslandRuleRowControl>().Concat(AlbionConditions.Children.OfType<IslandRuleRowControl>()).Select(row=>row.BuildRule())]};
 #if !GAME21
@@ -625,7 +628,7 @@ public partial class MainWindow:Window
   var stamped=$"{name}_{timestamp:yyyy-MM-dd_HH-mm-ss-fff}{extension}";
   return string.IsNullOrEmpty(directory)?stamped:Path.Combine(directory,stamped);
  }
- void SetRunning(bool value){running=value;BtnRun.IsEnabled=!value;BtnPreview.IsEnabled=!value;BtnCancel.IsEnabled=value;BtnLoadSeedList.IsEnabled=!value;BtnAddSeedToTable.IsEnabled=!value;BtnExportCsv.IsEnabled=!value&&GridResults.Items.Count>0;BtnLoadPreset.IsEnabled=!value;BtnSavePreset.IsEnabled=!value;var rangeEditable=!value&&ChkTableSeeds.IsChecked!=true;BtnMinSeed.IsEnabled=rangeEditable;BtnMaxSeed.IsEnabled=rangeEditable;TxtPreviewSeed.IsEnabled=!value;TxtFirstSeed.IsEnabled=rangeEditable;TxtMaxSeed.IsEnabled=rangeEditable;UpdateTableSeedsOption();TxtThreads.IsEnabled=!value;TxtLimit.IsEnabled=!value;TxtOutput.IsEnabled=!value;CmbStartMode.IsEnabled=!value;ChkDlc01.IsEnabled=!value;CmbFertilitySetting.IsEnabled=!value;CmbMapTemplate.IsEnabled=!value;CmbMapSize.IsEnabled=!value;CmbSlot1.IsEnabled=!value&&activeProfile.Dlc01;foreach(var box in cinisChecks)box.IsEnabled=!value&&activeProfile.Dlc01;ChkMaxSites.IsEnabled=!value&&activeProfile.Dlc01;ConditionsArea.IsEnabled=!value;UpdateTableTools();}
+ void SetRunning(bool value){running=value;BtnRun.IsEnabled=!value;BtnPreview.IsEnabled=!value;BtnCancel.IsEnabled=value;BtnLoadSeedList.IsEnabled=!value;BtnAddSeedToTable.IsEnabled=!value;BtnExportCsv.IsEnabled=!value&&GridResults.Items.Count>0;BtnLoadPreset.IsEnabled=!value;BtnSavePreset.IsEnabled=!value;var rangeEditable=!value&&ChkTableSeeds.IsChecked!=true;BtnMinSeed.IsEnabled=rangeEditable;BtnMaxSeed.IsEnabled=rangeEditable;TxtPreviewSeed.IsEnabled=!value;TxtFirstSeed.IsEnabled=rangeEditable;TxtMaxSeed.IsEnabled=rangeEditable;UpdateTableSeedsOption();TxtThreads.IsEnabled=!value;TxtLimit.IsEnabled=!value;TxtOutput.IsEnabled=!value;CmbStartMode.IsEnabled=!value;ChkDlc01.IsEnabled=!value;CmbFertilitySetting.IsEnabled=!value;CmbMapTemplate.IsEnabled=!value;CmbMapSize.IsEnabled=!value;CmbSlot1.IsEnabled=!value&&activeProfile.Dlc01;foreach(var box in cinisChecks)box.IsEnabled=!value&&activeProfile.Dlc01;ChkMaxSites.IsEnabled=!value&&activeProfile.Dlc01;CmbCinisMountain.IsEnabled=CmbCinisRiver.IsEnabled=!value&&activeProfile.Dlc01;ConditionsArea.IsEnabled=!value;UpdateTableTools();}
  void CancelSearch(object sender,RoutedEventArgs e)=>cancellation?.Cancel();
  void OpenOutput(object sender,RoutedEventArgs e){if(lastOutput is not null&&File.Exists(lastOutput))Process.Start(new ProcessStartInfo(lastOutput){UseShellExecute=true});}
 
@@ -698,7 +701,7 @@ public partial class MainWindow:Window
  {
   var visible=ChkDlc01.IsChecked==true;ChkDlcRetro.IsEnabled=visible;if(!visible)ChkDlcRetro.IsChecked=false;
   // "After loading a save" is a variant of a fresh DLC01 map; for a retroactive map it is not known, so the two exclude each other.
-  ChkDlcAfterLoad.IsEnabled=visible&&ChkDlcRetro.IsChecked!=true;if(!ChkDlcAfterLoad.IsEnabled)ChkDlcAfterLoad.IsChecked=false;CinisCard.Visibility=visible?Visibility.Visible:Visibility.Collapsed;CinisResultsColumn.Visibility=visible?Visibility.Visible:Visibility.Collapsed;Grid.SetColumnSpan(SearchRangeCard,visible?1:2);CmbSlot1.IsEnabled=visible;foreach(var box in cinisChecks)box.IsEnabled=visible;ChkMaxSites.IsEnabled=visible;
+  ChkDlcAfterLoad.IsEnabled=visible&&ChkDlcRetro.IsChecked!=true;if(!ChkDlcAfterLoad.IsEnabled)ChkDlcAfterLoad.IsChecked=false;CinisCard.Visibility=visible?Visibility.Visible:Visibility.Collapsed;CinisResultsColumn.Visibility=visible?Visibility.Visible:Visibility.Collapsed;Grid.SetColumnSpan(SearchRangeCard,visible?1:2);CmbSlot1.IsEnabled=visible;foreach(var box in cinisChecks)box.IsEnabled=visible;ChkMaxSites.IsEnabled=visible;CmbCinisMountain.IsEnabled=CmbCinisRiver.IsEnabled=visible;
   RefreshScoreVisibility();RecomputeScores();
  }
 
@@ -706,15 +709,24 @@ public partial class MainWindow:Window
  void FertilitySettingChanged(object sender,SelectionChangedEventArgs e)
  {
   if(!profileControlsReady)return;
-  RefreshCinisPool();
+  RefreshCinisPool();RefreshIslandRules();
 #if !GAME21
   // So do the Egypt value ranges and the fertilities of the Aegyptus island rules.
   RefreshEgyptFilters();RefreshEgyptRules();
 #endif
  }
+ // What "max" stands for on an island rule follows the resource deposit setting.
+ void RefreshIslandRules(){foreach(var row in LatiumConditions.Children.OfType<IslandRuleRowControl>().Concat(AlbionConditions.Children.OfType<IslandRuleRowControl>()))row.SetDeposits(CurrentSlotSetting());}
+ void RefreshCinisSlotChoices()
+ {
+  var top=SiteActivation.Maximum(Generator.CinisName,false,SlotSetting.Abundant);var maximum=SiteActivation.Maximum(Generator.CinisName,false,CurrentSlotSetting());
+  SlotDemand.Fill(CmbCinisMountain,1,top.Mountain);SlotDemand.Fill(CmbCinisRiver,1,top.River);
+  SlotDemand.Relabel(CmbCinisMountain,maximum.Mountain);SlotDemand.Relabel(CmbCinisRiver,maximum.River);
+ }
  // Cinis has fewer pool slots outside Abundant: label them and uncheck the fertilities that no longer fit, last first.
  void RefreshCinisPool()
  {
+  RefreshCinisSlotChoices();
   var (first,count)=Generator.CinisPoolSlots(CurrentFertilitySetting());
   TxtCinisSlots.Text=Localization.Instance.Format("CinisSlotsHeader",first+1,first+count,count);
   TxtCinisWarning.Text=Localization.Instance.Format("CinisWarning",first+1,first+count,count);
@@ -863,10 +875,10 @@ public partial class MainWindow:Window
  void AddEgyptIslandRule(object sender,RoutedEventArgs e)=>AddEgyptRule();
  EgyptIslandRuleRowControl AddEgyptRule()
  {
-  var row=new EgyptIslandRuleRowControl(activeProfile.Size,CurrentFertilitySetting());row.RemoveRequested+=(_,_)=>EgyptConditions.Children.Remove(row);EgyptConditions.Children.Add(row);return row;
+  var row=new EgyptIslandRuleRowControl(activeProfile.Size,CurrentFertilitySetting(),CurrentSlotSetting());row.RemoveRequested+=(_,_)=>EgyptConditions.Children.Remove(row);EgyptConditions.Children.Add(row);return row;
  }
  // Aegyptus does not depend on the map template, so its rules survive a profile change and only follow the size and the fertility setting.
- void RefreshEgyptRules(){foreach(var row in EgyptConditions.Children.OfType<EgyptIslandRuleRowControl>())row.SetMap(activeProfile.Size,CurrentFertilitySetting());}
+ void RefreshEgyptRules(){foreach(var row in EgyptConditions.Children.OfType<EgyptIslandRuleRowControl>())row.SetMap(activeProfile.Size,CurrentFertilitySetting(),CurrentSlotSetting());}
  // The rows follow the map size and fertility setting, and a preset brings a rule back exactly.
  internal bool SmokeEgyptRules()
  {
@@ -889,12 +901,13 @@ public partial class MainWindow:Window
   row.ApplyPreset(new(){Island="large_04"});ok&=!row.LayerSelectable;
   if(size==MapSizeKind.Large){row.ApplyPreset(new(){Island="medium_02"});ok&=!row.LayerSelectable;}else{row.ApplyPreset(new(){Island="medium_02",Layer=EgyptLayerMode.Layer});ok&=row.LayerSelectable;}
   ok&=Rejected(new(){Island="large_04",Layer=EgyptLayerMode.Layer});
+  row.ApplyPreset(new(){Island="large_01",Mine=SlotDemand.Max});ok&=row.ExportPreset().Mine==SlotDemand.Max&&row.BuildRule().Mine==SlotDemand.Max;
   EgyptConditions.Children.Clear();return ok;
  }
 #endif
  IslandRuleRowControl AddIslandRule(RegionKind region,Panel target)
  {
-  var row=new IslandRuleRowControl(region,activeProfile);row.RemoveRequested+=(_,_)=>target.Children.Remove(row);target.Children.Add(row);return row;
+  var row=new IslandRuleRowControl(region,activeProfile);row.SetDeposits(CurrentSlotSetting());row.RemoveRequested+=(_,_)=>target.Children.Remove(row);target.Children.Add(row);return row;
  }
  ConditionRowControl AddCondition(RegionKind region,FertilitySetKind set,Panel target)
  {
@@ -985,7 +998,7 @@ public partial class MainWindow:Window
   SeedScoring.Apply(rows,activeProfile,slot1Choice,CurrentScoreWeights());
   GridResults.Items.Refresh();
  }
- internal void AddPreviewConditions(){AddCondition(RegionKind.Latium,FertilitySetKind.Tertiary,LatiumConditions);AddCondition(RegionKind.Latium,FertilitySetKind.AnyCombination,LatiumConditions);AddCondition(RegionKind.Albion,FertilitySetKind.Secondary,AlbionConditions);AddCondition(RegionKind.Albion,FertilitySetKind.AnyCombination,AlbionConditions);AddIslandRule(RegionKind.Latium,LatiumConditions).ApplyPreset(new IslandRulePreset{Region=RegionKind.Latium,Asset="roman_island_extralarge_01",FertilitySet=(int)FertilitySetKind.Starter,Fertilities=[2206,4049,8577,2208,4051,0]});AddIslandRule(RegionKind.Albion,AlbionConditions);CmbSlot1.SelectedIndex=1;}
+ internal void AddPreviewConditions(){AddCondition(RegionKind.Latium,FertilitySetKind.Tertiary,LatiumConditions);AddCondition(RegionKind.Latium,FertilitySetKind.AnyCombination,LatiumConditions);AddCondition(RegionKind.Albion,FertilitySetKind.Secondary,AlbionConditions);AddCondition(RegionKind.Albion,FertilitySetKind.AnyCombination,AlbionConditions);AddIslandRule(RegionKind.Latium,LatiumConditions).ApplyPreset(new IslandRulePreset{Region=RegionKind.Latium,Asset="roman_island_extralarge_01",FertilitySet=(int)FertilitySetKind.Starter,Fertilities=[2206,4049,8577,2208,4051,0],River=SlotDemand.Max});AddIslandRule(RegionKind.Albion,AlbionConditions);CmbSlot1.SelectedIndex=1;SlotDemand.Select(CmbCinisMountain,SlotDemand.Max);}
 }
 
 internal sealed record SearchResultRow(uint Seed,int MarbleSites,int GoldMines,int GoldRiverSites,int SturgeonRiverSites,int MineralMines,int CopperMines,int SilverMines,int TinMines,int LatiumAreaValue,int AlbionAreaValue,int AlbionSwampValue,int LatiumMountain,int LatiumRiver,int AlbionMountain,int[] AdvancedTiles,uint[] CinisFertilityIds,SiteCounts CinisSiteCounts,ImageSource[] CinisFertilities)

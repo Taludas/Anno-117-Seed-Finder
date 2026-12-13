@@ -12,7 +12,7 @@ internal sealed record FertilityChoice(string Name,uint Guid)
 internal sealed record SlotGroupDefinition(string Label,int[] SlotIndices,FertilityChoice[] Choices);
 internal sealed record FertilitySetDefinition(RegionKind Region,FertilitySetKind Set,int MaximumCount,SlotGroupDefinition[] Groups,bool IsAnyCombination=false);
 internal sealed record SlotGroupCondition(int[] SlotIndices,uint[] Required);
-internal sealed record IslandCondition(RegionKind Region,FertilitySetKind Set,int MinimumCount,SlotGroupCondition[] Groups,int[]? RequiredSlotIndices=null);
+internal sealed record IslandCondition(RegionKind Region,FertilitySetKind Set,int MinimumCount,SlotGroupCondition[] Groups,int[]? RequiredSlotIndices=null,int MinimumMountain=0,int MinimumRiver=0);
 
 internal static class FertilityDefinitions
 {

@@ -127,11 +127,52 @@ internal static class Program
     var starterSlots=(MapProfiles.Default.Slots(RegionKind.Latium)).Where(slot=>slot.Type==1).Select(slot=>slot.Index).ToHashSet();
     var setsOk=Enumerable.Range(1,2000).All(seed=>Generator.GenerateLatium((uint)seed,new GeneratorScratch()).Islands.Where(island=>island.SlotIndex>=0&&FertilityDefinitions.IsRegularSet(RegionKind.Latium,island.FertilitySet)).All(island=>(island.FertilitySet==FertilityDefinitions.SetGuid(RegionKind.Latium,FertilitySetKind.Starter))==starterSlots.Contains(island.SlotIndex)));
     islandOk=islandOk&&setsOk;
+    // Slot minimums: "max" is exactly the most that generated islands show for every island and deposit setting, and the search
+    // (island rule, condition row, Cinis) keeps exactly the seeds a direct check keeps.
+    var slotOk=true;
+    foreach(SlotSetting deposits in Enum.GetValues<SlotSetting>())
+    {
+     var seen=new Dictionary<(RegionKind Region,string Name),(int Mountain,int River)>();
+     void See(RegionKind region,IEnumerable<GeneratedIsland> islands){foreach(var island in islands){var key=(region,island.Name);seen.TryGetValue(key,out var best);seen[key]=(Math.Max(best.Mountain,island.Sites.Mountain),Math.Max(best.River,island.Sites.River));}}
+     var cinis=(Mountain:0,River:0);
+     for(var seed=1;seed<=3000;seed++)
+     {
+      var latiumSeed=Generator.GenerateLatium((uint)seed,new GeneratorScratch(),slotSetting:deposits);See(RegionKind.Latium,latiumSeed.Islands);See(RegionKind.Albion,AlbionGenerator.Generate((uint)seed,slotSetting:deposits));
+      cinis=(Math.Max(cinis.Mountain,latiumSeed.CinisSites.Mountain),Math.Max(cinis.River,latiumSeed.CinisSites.River));
+     }
+     foreach(var (key,best) in seen){var maximum=SiteActivation.Maximum(key.Name,key.Region==RegionKind.Albion,deposits);if(best!=(maximum.Mountain,maximum.River)){slotOk=false;Console.WriteLine($"slot maximum {deposits} {key.Name}: seen {best}, computed {maximum.Mountain}/{maximum.River}");}}
+     var cinisMaximum=SiteActivation.Maximum(Generator.CinisName,false,deposits);slotOk&=cinis==(cinisMaximum.Mountain,cinisMaximum.River);
+    }
+    {
+     const SlotSetting deposits=SlotSetting.Regular;const string name="roman_island_extralarge_01";
+     var maximum=SiteActivation.Maximum(name,false,deposits);
+     var rules=new IslandRule[]{new(RegionKind.Latium,name,false,[],MinimumRiver:SlotDemand.Max)};
+     var search=SeedSearcher.SearchAsync(new SearchRequest(1,3000,Math.Max(1,Environment.ProcessorCount),0,output,0,[],false,IslandRules:rules,SlotSetting:deposits,CinisMountain:SlotDemand.Max),null,CancellationToken.None).GetAwaiter().GetResult();
+     var cinisMountain=SiteActivation.Maximum(Generator.CinisName,false,deposits).Mountain;
+     var expected=Enumerable.Range(1,3000).Where(seed=>{var latiumSeed=Generator.GenerateLatium((uint)seed,new GeneratorScratch(),slotSetting:deposits);return latiumSeed.CinisSites.Mountain==cinisMountain&&latiumSeed.Islands.Any(island=>island.Name==name&&island.Sites.River==maximum.River);}).Select(seed=>(uint)seed).ToArray();
+     slotOk&=expected.Length>0&&expected.Length<3000&&search.Hits.Select(hit=>hit.Seed).SequenceEqual(expected);
+     var slotConditions=new IslandCondition[]{new(RegionKind.Latium,FertilitySetKind.Tertiary,2,[],null,MinimumMountain:SlotDemand.Max,MinimumRiver:5)};
+     var conditionSearch=SeedSearcher.SearchAsync(new SearchRequest(1,3000,Math.Max(1,Environment.ProcessorCount),0,output,0,[],false,slotConditions,SlotSetting:deposits),null,CancellationToken.None).GetAwaiter().GetResult();
+     var tertiary=FertilityDefinitions.SetGuid(RegionKind.Latium,FertilitySetKind.Tertiary);
+     var conditionExpected=Enumerable.Range(1,3000).Where(seed=>Generator.GenerateLatium((uint)seed,new GeneratorScratch(),slotSetting:deposits).Islands.Count(island=>island.FertilitySet==tertiary&&island.Sites.Mountain>=SiteActivation.Maximum(island.Name,false,deposits).Mountain&&island.Sites.River>=5)>=2).Select(seed=>(uint)seed).ToArray();
+     slotOk&=conditionExpected.Length>0&&conditionExpected.Length<3000&&conditionSearch.Hits.Select(hit=>hit.Seed).SequenceEqual(conditionExpected);
+    }
+#if !GAME21
+    foreach(SlotSetting deposits in Enum.GetValues<SlotSetting>())foreach(var size in new[]{MapSizeKind.Large,MapSizeKind.Small})
+    {
+     var seen=new Dictionary<(string Name,bool Layered),int>();
+     for(var seed=1;seed<=500;seed++)foreach(var island in EgyptGenerator.Generate((uint)seed,size,slots:deposits).Islands){var key=(island.Name,island.Variant.EndsWith("_layer01"));seen.TryGetValue(key,out var best);seen[key]=Math.Max(best,island.MineSlots);}
+     foreach(var (key,best) in seen)slotOk&=best==EgyptGenerator.MaximumMineSlots(key.Name,key.Layered,deposits);
+     // A "max mine slots" rule keeps the seeds where the island has that many.
+     var mineRule=EgyptIslandRule.Anywhere("large_01",EgyptLayerMode.Full,[]) with{Mine=SlotDemand.Max,Deposits=deposits};
+     for(var seed=1;seed<=200;seed++){var egyptSeed=EgyptGenerator.Generate((uint)seed,size,slots:deposits);slotOk&=mineRule.Passes(egyptSeed)==egyptSeed.Islands.Any(island=>island.Variant=="large_01"&&island.MineSlots==EgyptGenerator.MaximumMineSlots("large_01",false,deposits));}
+    }
+#endif
     var vanillaProfile=MapProfiles.Get(MapTemplateKind.Archipelago,MapSizeKind.Large,false);var vanilla=SeedSearcher.SearchAsync(request with{MaxSeed=20,Limit=3,Profile=vanillaProfile},null,CancellationToken.None).GetAwaiter().GetResult();var vanillaOk=vanilla.Hits.Select(hit=>hit.Seed).SequenceEqual([1u,2u,3u])&&vanilla.Hits.All(hit=>hit.Fertilities.Length==0);
 #if GAME21
-    return baseOk&&limitedOk&&partialOk&&siteFilteredOk&&filteredOk&&compiledOk&&cancellationOk&&vanillaOk&&tableSearchOk&&emptyTableSearchOk&&advancedOk&&guideOk&&islandOk?0:1;
+    return baseOk&&limitedOk&&partialOk&&siteFilteredOk&&filteredOk&&compiledOk&&cancellationOk&&vanillaOk&&tableSearchOk&&emptyTableSearchOk&&advancedOk&&guideOk&&islandOk&&slotOk?0:1;
 #else
-    return baseOk&&limitedOk&&partialOk&&siteFilteredOk&&filteredOk&&compiledOk&&cancellationOk&&vanillaOk&&tableSearchOk&&emptyTableSearchOk&&advancedOk&&egyptOk&&egyptRuleOk&&guideOk&&islandOk?0:1;
+    return baseOk&&limitedOk&&partialOk&&siteFilteredOk&&filteredOk&&compiledOk&&cancellationOk&&vanillaOk&&tableSearchOk&&emptyTableSearchOk&&advancedOk&&egyptOk&&egyptRuleOk&&guideOk&&islandOk&&slotOk?0:1;
 #endif
    }
    finally{if(File.Exists(output))File.Delete(output);}
@@ -1642,6 +1683,17 @@ internal static class SiteActivation
   var mountain=Activate(rng,definition.RandomMountain,fixedSlots.Mountain,Requested(albion,false,size,slots));
   var river=Activate(rng,definition.RandomRiver,fixedSlots.River,Requested(albion,true,size,slots));
   return new(mountain,river,definition.Marsh);
+ }
+ // The most mountain and river slots an island can have with a resource deposit setting: the top of the requested range, capped by
+ // what the island file offers (and never below its fixed slots). Follows Generate without drawing.
+ public static SiteCounts Maximum(string name,bool albion,SlotSetting slots)
+ {
+  var definition=(albion?Albion:Latium)[name];var size=SizeOf(name);var fixedSlots=FixedSlots.TryGetValue(name,out var f)?f:(Mountain:0,River:0);
+#if !GAME21
+  if(!GameVersion.Is21&&RandomRivers30.TryGetValue(name,out var randomRiver)){definition=definition with{RandomRiver=randomRiver};fixedSlots=(fixedSlots.Mountain,0);}
+#endif
+  int Top(int random,int fix,(int Minimum,int Span) requested)=>random==0?fix:Math.Min(Math.Max(fix,requested.Minimum+requested.Span-1),fix+random);
+  return new(Top(definition.RandomMountain,fixedSlots.Mountain,Requested(albion,false,size,slots)),Top(definition.RandomRiver,fixedSlots.River,Requested(albion,true,size,slots)),definition.Marsh);
  }
  static int Activate(Rng rng,int random,int fixedSlots,(int Minimum,int Span) requested)
  {

@@ -12,6 +12,7 @@ internal sealed record SearchRequest(int FirstSeed,int MaxSeed,int Threads,int L
 #if !GAME21
  ,IReadOnlyList<EgyptIslandRule>? EgyptIslandRules=null
 #endif
+ ,int CinisMountain=0,int CinisRiver=0
  )
 {
 #if !GAME21

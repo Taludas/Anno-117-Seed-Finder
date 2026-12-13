@@ -8,11 +8,13 @@ using System.Windows.Media;
 // Slots: the positions it applies to (empty: anywhere). Rotation: quarter turns 0-3 (-1: any), as the preview shows them.
 // Fertilities: optional fertility set (and the fertilities per slot group, as the fertility conditions have them) the island must carry
 // as well, so "XL01 in position 3 with Mackerel, Oysters and Sturgeon" is one rule.
-internal sealed record IslandRule(RegionKind Region,string Asset,bool Exclude,int[] Slots,int Rotation=-1,FertilitySetKind? FertilitySet=null,SlotGroupCondition[]? Groups=null)
+internal sealed record IslandRule(RegionKind Region,string Asset,bool Exclude,int[] Slots,int Rotation=-1,FertilitySetKind? FertilitySet=null,SlotGroupCondition[]? Groups=null,int MinimumMountain=0,int MinimumRiver=0)
 {
+ // The search's resource deposit setting, which decides what "max" means.
+ public SlotSetting Deposits{get;init;}=SlotSetting.Abundant;
  CompiledIslandCondition? fertility;
  CompiledIslandCondition? Fertility=>FertilitySet is {} set?fertility??=new CompiledIslandCondition(new IslandCondition(Region,set,1,Groups??[])):null;
- public bool Matches(GeneratedIsland island)=>island.Name==Asset&&(Slots.Length==0||Array.IndexOf(Slots,island.SlotIndex)>=0)&&(Rotation<0||island.Rotation==Rotation)&&(Fertility?.MatchesIsland(island)??true);
+ public bool Matches(GeneratedIsland island)=>island.Name==Asset&&(Slots.Length==0||Array.IndexOf(Slots,island.SlotIndex)>=0)&&(Rotation<0||island.Rotation==Rotation)&&(Fertility?.MatchesIsland(island)??true)&&SlotDemand.Meets(Asset,Region,island.Sites,MinimumMountain,MinimumRiver,Deposits);
  public bool Passes(IReadOnlyList<GeneratedIsland> islands)
  {
   foreach(var island in islands)if(Matches(island))return !Exclude;
@@ -77,6 +79,9 @@ internal sealed class IslandRuleRowControl:Border
  readonly System.Windows.Threading.DispatcherTimer warningTimer=new(){Interval=TimeSpan.FromSeconds(3)};
  bool updating;
  readonly Button positions=new(){Padding=new Thickness(8,3,8,3)};
+ readonly ComboBox mountain=SlotDemand.Box(1,1),river=SlotDemand.Box(1,1);
+ readonly TextBlock mountainLabel=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,5,0)},riverLabel=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,5,0)};
+ SlotSetting deposits;
  readonly Button remove=new(){Padding=new Thickness(9,4,9,4),Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Top};
  readonly TextBlock title=new(){FontWeight=FontWeights.SemiBold,Width=112,VerticalAlignment=VerticalAlignment.Center};
  int[] selectedSlots=[];
@@ -90,17 +95,19 @@ internal sealed class IslandRuleRowControl:Border
   var root=new DockPanel();Child=root;
   DockPanel.SetDock(remove,Dock.Right);root.Children.Add(remove);remove.Click+=(_,_)=>RemoveRequested?.Invoke(this,EventArgs.Empty);
   var body=new StackPanel();root.Children.Add(body);
-  var row=new StackPanel{Orientation=Orientation.Horizontal};body.Children.Add(row);body.Children.Add(slots);
+  var row=new WrapPanel();body.Children.Add(row);body.Children.Add(slots);
   warningTimer.Tick+=(_,_)=>{warning.Visibility=Visibility.Collapsed;warningTimer.Stop();};
   row.Children.Add(title);
-  row.Children.Add(mode);row.Children.Add(island);row.Children.Add(positions);row.Children.Add(rotation);row.Children.Add(set);row.Children.Add(warning);
+  row.Children.Add(mode);row.Children.Add(island);row.Children.Add(positions);row.Children.Add(rotation);row.Children.Add(set);row.Children.Add(mountainLabel);row.Children.Add(mountain);
+  if(region==RegionKind.Latium){row.Children.Add(riverLabel);row.Children.Add(river);}
+  row.Children.Add(warning);
   set.SelectionChanged+=(_,_)=>{if(!updating)BuildSlots([],false);};
   foreach(var entry in IslandCatalog.For(profile,region))island.Items.Add(new ComboBoxItem{Content=entry.Label,Tag=entry.Asset,ToolTip=entry.Asset});
-  island.SelectedIndex=0;island.SelectionChanged+=(_,_)=>{selectedSlots=[..selectedSlots.Intersect(IslandCatalog.Slots(profile,Region,Asset))];RefreshSets();Refresh();};
+  island.SelectedIndex=0;island.SelectionChanged+=(_,_)=>{selectedSlots=[..selectedSlots.Intersect(IslandCatalog.Slots(profile,Region,Asset))];RefreshSlotChoices();RefreshSets();Refresh();};
   for(var r=-1;r<=3;r++)rotation.Items.Add(new ComboBoxItem{Tag=r});rotation.SelectedIndex=0;
   mode.Items.Add(new ComboBoxItem());mode.Items.Add(new ComboBoxItem());mode.SelectedIndex=0;mode.SelectionChanged+=(_,_)=>Refresh();
   positions.Click+=PickPositions;
-  RefreshSets();Refresh();
+  RefreshSlotChoices();RefreshSets();Refresh();
   Localization.Instance.PropertyChanged+=OnLanguageChanged;RemoveRequested+=(_,_)=>Localization.Instance.PropertyChanged-=OnLanguageChanged;
  }
 
@@ -116,6 +123,7 @@ internal sealed class IslandRuleRowControl:Border
   foreach(ComboBoxItem item in rotation.Items)item.Content=IslandCatalog.RotationLabel((int)item.Tag);
   foreach(ComboBoxItem item in set.Items)item.Content=SetLabel((int)item.Tag);
   set.ToolTip=Localization.Instance["IslandRuleFertilitiesTooltip"];
+  mountainLabel.Text=Localization.Instance["SlotsMountain"];riverLabel.Text=Localization.Instance["SlotsRiver"];RelabelSlots();
   if(groups.Count>0&&FertilitySet is {} kind)
   {
    var fresh=FertilityDefinitions.Get(Region,kind).Groups;
@@ -133,6 +141,19 @@ internal sealed class IslandRuleRowControl:Border
   if(dialog.ShowDialog()!=true)return;
   selectedSlots=dialog.SelectedSlots;RefreshSets();Refresh();
  }
+
+ // "At least" numbers up to what the island can have with abundant deposits; "max" is labelled with the current setting's number.
+ void RefreshSlotChoices()
+ {
+  var top=SiteActivation.Maximum(Asset,Region==RegionKind.Albion,SlotSetting.Abundant);
+  SlotDemand.Fill(mountain,1,top.Mountain);SlotDemand.Fill(river,1,top.River);RelabelSlots();
+ }
+ void RelabelSlots()
+ {
+  var maximum=SiteActivation.Maximum(Asset,Region==RegionKind.Albion,deposits);
+  SlotDemand.Relabel(mountain,maximum.Mountain);SlotDemand.Relabel(river,maximum.River);
+ }
+ public void SetDeposits(SlotSetting setting){deposits=setting;RelabelSlots();}
 
  // The fertility sets the island can get: its starter positions give the Starter set, its other positions Secondary or Tertiary
  // (within the positions picked, if any). Any Combination always fits. A set that no longer fits is dropped.
@@ -194,9 +215,9 @@ internal sealed class IslandRuleRowControl:Border
   warning.Text=Localization.Instance["DuplicateFertilityInGroup"];warning.Visibility=Visibility.Visible;warningTimer.Stop();warningTimer.Start();
  }
 
- public IslandRule BuildRule()=>new(Region,Asset,Exclude,selectedSlots,Rotation,FertilitySet,FertilitySet is null?null:[..groups.Select(group=>new SlotGroupCondition(group.Definition.SlotIndices,[..group.Boxes.Select(box=>box.SelectedItem).OfType<FertilityChoice>().Where(choice=>!choice.IsWildcard).Select(choice=>choice.Guid)]))]);
+ public IslandRule BuildRule()=>new(Region,Asset,Exclude,selectedSlots,Rotation,FertilitySet,FertilitySet is null?null:[..groups.Select(group=>new SlotGroupCondition(group.Definition.SlotIndices,[..group.Boxes.Select(box=>box.SelectedItem).OfType<FertilityChoice>().Where(choice=>!choice.IsWildcard).Select(choice=>choice.Guid)]))],SlotDemand.Value(mountain),SlotDemand.Value(river)){Deposits=deposits};
 
- public IslandRulePreset ExportPreset()=>new(){Region=Region,Asset=Asset,Exclude=Exclude,Slots=[..selectedSlots],Rotation=Rotation,FertilitySet=FertilitySet is {} kind?(int)kind:-1,Fertilities=BoxValues()};
+ public IslandRulePreset ExportPreset()=>new(){Region=Region,Asset=Asset,Exclude=Exclude,Slots=[..selectedSlots],Rotation=Rotation,FertilitySet=FertilitySet is {} kind?(int)kind:-1,Fertilities=BoxValues(),Mountain=SlotDemand.Value(mountain),River=SlotDemand.Value(river)};
 
  public void ApplyPreset(IslandRulePreset preset)
  {
@@ -206,7 +227,9 @@ internal sealed class IslandRuleRowControl:Border
   if(preset.FertilitySet>=0&&!Enum.IsDefined((FertilitySetKind)preset.FertilitySet))throw new System.IO.InvalidDataException(Localization.Instance["FertilityUnavailable"]);
   RefreshSets();
   var chosen=set.Items.OfType<ComboBoxItem>().FirstOrDefault(item=>(int)item.Tag==preset.FertilitySet)??throw new System.IO.InvalidDataException(Localization.Instance["FertilityUnavailable"]);
-  updating=true;set.SelectedItem=chosen;updating=false;BuildSlots(preset.Fertilities,true);Refresh();
+  updating=true;set.SelectedItem=chosen;updating=false;BuildSlots(preset.Fertilities,true);
+  if(!SlotDemand.Select(mountain,preset.Mountain)||!SlotDemand.Select(river,preset.River))throw new System.IO.InvalidDataException(Localization.Instance["SlotsUnavailable"]);
+  Refresh();
  }
 }
 
@@ -220,4 +243,7 @@ internal sealed class IslandRulePreset
  // Fertility set the island must carry (-1: none) and one value per box in order (0: *).
  public int FertilitySet { get; set; }=-1;
  public uint[] Fertilities { get; set; }=[];
+ // Minimum slots (SlotDemand: 0 any, -1 max, N at least N).
+ public int Mountain { get; set; }
+ public int River { get; set; }
 }

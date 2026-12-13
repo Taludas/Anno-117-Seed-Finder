@@ -11,8 +11,10 @@ using System.Windows.Threading;
 // fertilities may sit in any slot.
 internal enum EgyptLayerMode{Any,Full,Layer}
 internal sealed record EgyptIslandRequirement(int First,int Last,uint[] Required);
-internal sealed record EgyptIslandRule(string Island,EgyptLayerMode Layer,uint Set,EgyptIslandRequirement[] Groups,int Minimum=1)
+internal sealed record EgyptIslandRule(string Island,EgyptLayerMode Layer,uint Set,EgyptIslandRequirement[] Groups,int Minimum=1,int Mine=0)
 {
+ // The search's resource deposit setting, which decides what "max" mine slots means.
+ public SlotSetting Deposits{get;init;}=SlotSetting.Abundant;
  // Any Combination: the fertilities anywhere on the island.
  public static EgyptIslandRule Anywhere(string island,EgyptLayerMode layer,uint[] fertilities,int minimum=1)=>new(island,layer,0,[new(0,int.MaxValue,fertilities)],minimum);
 
@@ -27,6 +29,7 @@ internal sealed record EgyptIslandRule(string Island,EgyptLayerMode Layer,uint S
   if(Island!=EgyptGenerator.AnyIsland&&island.Name!=Island)return false;
   if(Set!=0&&island.FertilitySet!=Set)return false;
   if(Layer!=EgyptLayerMode.Any&&island.Variant.EndsWith("_layer01")!=(Layer==EgyptLayerMode.Layer))return false;
+  if(Mine!=SlotDemand.Any&&!SlotDemand.Meets(island.MineSlots,Mine,Mine==SlotDemand.Max?EgyptGenerator.MaximumMineSlots(island.Name,island.Variant.EndsWith("_layer01"),Deposits):0))return false;
   foreach(var group in Groups)foreach(var fertility in group.Required)
   {
    var found=false;
@@ -64,6 +67,9 @@ internal sealed class EgyptIslandRuleRowControl:Border
  readonly TextBlock islandsWord=new(){VerticalAlignment=VerticalAlignment.Center};
  readonly StackPanel minimumPanel=new(){Orientation=Orientation.Horizontal,Margin=new Thickness(14,0,0,0)};
  readonly WrapPanel slots=new(){Margin=new Thickness(0,5,0,0)};
+ readonly ComboBox mine=SlotDemand.Box(1,1);
+ readonly TextBlock mineLabel=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,0,5,0)};
+ SlotSetting deposits;
  readonly Button remove=new(){Padding=new Thickness(9,4,9,4),Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Top};
  readonly TextBlock title=new(){FontWeight=FontWeights.SemiBold,Width=112,VerticalAlignment=VerticalAlignment.Center};
  readonly TextBlock warning=new(){Foreground=new SolidColorBrush(Color.FromRgb(198,40,40)),FontSize=11,Visibility=Visibility.Collapsed,Margin=new Thickness(10,3,0,0)};
@@ -73,17 +79,17 @@ internal sealed class EgyptIslandRuleRowControl:Border
  bool updating;
  public event EventHandler? RemoveRequested;
 
- public EgyptIslandRuleRowControl(MapSizeKind size,FertilitySetting setting)
+ public EgyptIslandRuleRowControl(MapSizeKind size,FertilitySetting setting,SlotSetting deposits=SlotSetting.Abundant)
  {
-  this.size=size;this.setting=setting;
+  this.size=size;this.setting=setting;this.deposits=deposits;
   Background=new SolidColorBrush(Color.FromRgb(248,250,252));BorderBrush=new SolidColorBrush(Color.FromRgb(226,232,240));BorderThickness=new Thickness(1);CornerRadius=new CornerRadius(7);Padding=new Thickness(7);Margin=new Thickness(0,0,0,5);
   warningTimer.Tick+=(_,_)=>{warning.Visibility=Visibility.Collapsed;warningTimer.Stop();};
   var root=new DockPanel();Child=root;
   DockPanel.SetDock(remove,Dock.Right);root.Children.Add(remove);remove.Click+=(_,_)=>RemoveRequested?.Invoke(this,EventArgs.Empty);
   var body=new StackPanel();root.Children.Add(body);
-  var top=new StackPanel{Orientation=Orientation.Horizontal};body.Children.Add(top);
+  var top=new WrapPanel();body.Children.Add(top);
   minimumPanel.Children.Add(atLeast);minimumPanel.Children.Add(minimum);minimumPanel.Children.Add(islandsWord);
-  top.Children.Add(title);top.Children.Add(island);top.Children.Add(layer);top.Children.Add(set);top.Children.Add(minimumPanel);top.Children.Add(warning);
+  top.Children.Add(title);top.Children.Add(island);top.Children.Add(layer);top.Children.Add(set);top.Children.Add(minimumPanel);top.Children.Add(mineLabel);top.Children.Add(mine);top.Children.Add(warning);
   body.Children.Add(slots);
   island.Items.Add(new ComboBoxItem{Tag=EgyptGenerator.AnyIsland});
   foreach(var entry in EgyptGenerator.FertileIslands.OrderBy(x=>x.Name,StringComparer.Ordinal))island.Items.Add(new ComboBoxItem{Tag=entry.Name});
@@ -91,7 +97,7 @@ internal sealed class EgyptIslandRuleRowControl:Border
   for(var mode=0;mode<3;mode++)layer.Items.Add(new ComboBoxItem());layer.SelectedIndex=0;
   minimum.Items.Add(1);minimum.SelectedIndex=0;
   island.SelectionChanged+=(_,_)=>{if(!updating)RefreshChoices();};
-  layer.SelectionChanged+=(_,_)=>{if(!updating)RefreshMinimum(Minimum);};
+  layer.SelectionChanged+=(_,_)=>{if(!updating){RefreshMinimum(Minimum);RelabelMine();}};
   set.SelectionChanged+=(_,_)=>{if(!updating)BuildSlots(BoxValues(),false);};
   RefreshChoices();RefreshTexts();
   Localization.Instance.PropertyChanged+=OnLanguageChanged;RemoveRequested+=(_,_)=>Localization.Instance.PropertyChanged-=OnLanguageChanged;
@@ -122,6 +128,7 @@ internal sealed class EgyptIslandRuleRowControl:Border
    item.Content=name==EgyptGenerator.AnyIsland?Localization.Instance["EgyptRuleAnyIsland"]:$"{MapSchematic.SizeClass(EgyptGenerator.FileName(name))} {name[^2..]}"+(EgyptGenerator.IsStarter(name)?Localization.Instance["EgyptRuleStarterSuffix"]:"");
   }
   ((ComboBoxItem)layer.Items[0]).Content=Localization.Instance["EgyptRuleAnyVersion"];((ComboBoxItem)layer.Items[1]).Content=Localization.Instance["EgyptRuleFullVersion"];((ComboBoxItem)layer.Items[2]).Content=Localization.Instance["EgyptLayerVariant"];
+  mineLabel.Text=Localization.Instance["SlotsMine"];RelabelMine();
   layer.ToolTip=Localization.Instance[layer.IsEnabled?"EgyptRuleLayerTooltip":"EgyptRuleNoLayerTooltip"];
   foreach(ComboBoxItem item in set.Items)item.Content=item.Tag is EgyptSetChoice choice?SetName(choice):"Any Combination";
   set.ToolTip=Localization.Instance["EgyptRuleSetTooltip"];
@@ -129,7 +136,28 @@ internal sealed class EgyptIslandRuleRowControl:Border
  }
 
  // The map size or the fertility setting changed: a version, set and fertilities that still fit stay selected.
- public void SetMap(MapSizeKind size,FertilitySetting setting){this.size=size;this.setting=setting;RefreshChoices();}
+ public void SetMap(MapSizeKind size,FertilitySetting setting,SlotSetting deposits){this.size=size;this.setting=setting;this.deposits=deposits;RefreshChoices();}
+
+ // The island's versions that the rule allows on this map size (any island: every fertile island).
+ IEnumerable<(string Name,bool Layered)> Versions()
+ {
+  foreach(var entry in EgyptGenerator.FertileIslands.Where(x=>Island==EgyptGenerator.AnyIsland||x.Name==Island))
+  {
+   if(Layer!=EgyptLayerMode.Layer)yield return (entry.Name,false);
+   if(Layer!=EgyptLayerMode.Full&&EgyptGenerator.CanBeLayered(entry.Name,size))yield return (entry.Name,true);
+  }
+ }
+ void RefreshMineChoices()
+ {
+  var top=Versions().Select(x=>EgyptGenerator.MaximumMineSlots(x.Name,x.Layered,SlotSetting.Abundant)).DefaultIfEmpty(1).Max();
+  SlotDemand.Fill(mine,1,top);RelabelMine();
+ }
+ // "max" carries the number when it is the same for every version the rule allows.
+ void RelabelMine()
+ {
+  var maxima=Island==EgyptGenerator.AnyIsland?[]:Versions().Select(x=>EgyptGenerator.MaximumMineSlots(x.Name,x.Layered,deposits)).Distinct().ToArray();
+  SlotDemand.Relabel(mine,maxima.Length==1?maxima[0]:0);
+ }
 
  void RefreshChoices()
  {
@@ -137,7 +165,7 @@ internal sealed class EgyptIslandRuleRowControl:Border
   updating=true;if(!canSwitch)layer.SelectedIndex=0;updating=false;layer.IsEnabled=canSwitch;
   layer.ToolTip=Localization.Instance[canSwitch?"EgyptRuleLayerTooltip":"EgyptRuleNoLayerTooltip"];
   minimumPanel.Visibility=Island==EgyptGenerator.AnyIsland?Visibility.Visible:Visibility.Collapsed;
-  RefreshMinimum(Minimum);
+  RefreshMinimum(Minimum);RefreshMineChoices();
   var wanted=BoxValues();var previous=(set.SelectedItem as ComboBoxItem)?.Tag as EgyptSetChoice;
   updating=true;set.Items.Clear();set.Items.Add(new ComboBoxItem{Content="Any Combination",Tag=null});
   foreach(var choice in EgyptGenerator.CandidateSets(Island,setting))set.Items.Add(new ComboBoxItem{Content=SetName(choice),Tag=choice});
@@ -196,10 +224,10 @@ internal sealed class EgyptIslandRuleRowControl:Border
  public EgyptIslandRule BuildRule()
  {
   EgyptIslandRequirement Requirement((int First,int Last,ComboBox[] Boxes) group)=>new(group.First,group.Last,[..group.Boxes.Select(box=>box.SelectedItem).OfType<FertilityChoice>().Where(choice=>!choice.IsWildcard).Select(choice=>choice.Guid)]);
-  return new(Island,Layer,Set,[..groups.Select(Requirement)],Minimum);
+  return new(Island,Layer,Set,[..groups.Select(Requirement)],Minimum,SlotDemand.Value(mine)){Deposits=deposits};
  }
 
- public EgyptIslandRulePreset ExportPreset()=>new(){Island=Island,Layer=Layer,Set=Set,Fertilities=BoxValues(),Minimum=Minimum};
+ public EgyptIslandRulePreset ExportPreset()=>new(){Island=Island,Layer=Layer,Set=Set,Fertilities=BoxValues(),Minimum=Minimum,Mine=SlotDemand.Value(mine)};
 
  public void ApplyPreset(EgyptIslandRulePreset preset)
  {
@@ -209,6 +237,7 @@ internal sealed class EgyptIslandRuleRowControl:Border
   layer.SelectedIndex=(int)preset.Layer;RefreshMinimum(preset.Minimum);
   updating=true;set.SelectedItem=set.Items.OfType<ComboBoxItem>().First(x=>preset.Set==0?x.Tag is null:x.Tag is EgyptSetChoice choice&&choice.Guid==preset.Set);updating=false;
   BuildSlots(preset.Fertilities,true);
+  RefreshMineChoices();if(!SlotDemand.Select(mine,preset.Mine))throw new InvalidDataException(Localization.Instance["SlotsUnavailable"]);
  }
 }
 
@@ -220,4 +249,6 @@ internal sealed class EgyptIslandRulePreset
  public uint Set { get; set; }
  public uint[] Fertilities { get; set; }=[];
  public int Minimum { get; set; }=1;
+ // Minimum mine slots (SlotDemand: 0 any, -1 max, N at least N).
+ public int Mine { get; set; }
 }
